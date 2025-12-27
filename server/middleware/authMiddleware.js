@@ -1,33 +1,30 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
-const protect = async (req, res, next) => {
+exports.protect = async (req, res, next) => {
   try {
-    let token;
-
-    // check token in header
-    if (
-      req.headers.authorization &&
-      req.headers.authorization.startsWith("Bearer")
-    ) {
-      token = req.headers.authorization.split(" ")[1];
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ message: "Token missing" });
     }
 
-    // no token
-    if (!token) {
-      return res.status(401).json({ message: "Not authorized, token missing" });
-    }
-
-    // verify token
+    const token = authHeader.split(" ")[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // get user from token
-    req.user = await User.findById(decoded.id).select("-password");
+    const userId = decoded.id || decoded._id || decoded.userId;
+    if (!userId) {
+      return res.status(401).json({ message: "Invalid token payload" });
+    }
 
+    const user = await User.findById(userId).select("-password");
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
+    }
+
+    req.user = user;
     next();
-  } catch (error) {
-    res.status(401).json({ message: "Not authorized, token failed" });
+  } catch (err) {
+    console.error("AUTH ERROR:", err.message);
+    res.status(401).json({ message: "Token invalid" });
   }
 };
-
-module.exports = { protect };
